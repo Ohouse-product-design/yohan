@@ -20,6 +20,11 @@ description: 오늘의집(버킷플레이스) 사내 도서 지원 신청을 끝
 **계정 정보는 이 파일·레포·슬랙에 절대 적지 않는다.** 매번 노션 가이드에서 읽어 온다
 (「2. 어떻게 신청하나요?」 콜아웃의 `알라딘 계정 (아이디/비밀번호)`). 연도마다 비밀번호가 바뀌므로 캐시하지 않는다.
 
+## 준비물
+- 커넥터: **Notion**, **Slack**, **Google Drive** (claude.ai 설정 → 커넥터)
+- **Claude in Chrome** 확장 설치 + 크롬 실행 중 (알라딘 로그인·장바구니용)
+- 슬랙 신청 글은 **실행한 사람 본인 이름**으로 올라간다.
+
 ## 입력
 
 - 책 1권 이상: 도서명, 또는 알라딘 상품 URL(`.../wproduct.aspx?ItemId=...`). URL 이 가장 정확하다.
@@ -65,39 +70,39 @@ description: 오늘의집(버킷플레이스) 사내 도서 지원 신청을 끝
    `https://www.aladin.co.kr/search/wsearchresult.aspx?SearchTarget=Book&SearchWord=<도서명>` 의 첫 결과(`.ss_book_box[itemid]`)를 쓴다.
    상품 페이지 `https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=<id>` 에서 제목·저자·판매가를 읽어 사용자에게 맞는지 확인한다.
 5. **중복 확인** — 장바구니 페이지에서 `javascript_tool` 로 담긴 상품 ItemId 를 모은다:
-   ```js
+   ~~~js
    [...document.querySelectorAll('a[href*="ItemId="]')]
      .filter(a => /^\[[^\]]+\]/.test(a.innerText.trim()))   // "[국내도서] 제목" 형태 = 장바구니 행
      .map(a => a.href.match(/ItemId=(\d+)/)[1] + ' ' + a.innerText.trim())
-   ```
+   ~~~
    이미 있으면 담지 않고 상태를 `already_in_cart`(= 장바구니 담기 완료)로 둔다.
 6. **담기** — 상품 페이지에서 `javascript_tool` 로 상세 페이지 「장바구니 담기」 버튼과 같은 요청을 보낸다.
    버튼 클릭은 확인창(confirm)이 뜰 수 있어 확장이 멈추므로 피한다.
-   ```js
+   ~~~js
    const isbn = document.querySelector('.hd_ISBN').value;
    const r = await fetch(`/shop/BasketAjax.aspx?method=BasketAdd&isbn=${encodeURIComponent(isbn)}&_=${Date.now()}`, { credentials: 'include' });
    await r.text();
-   ```
+   ~~~
 7. **검증** — 장바구니 페이지를 다시 열어 5번 스크립트로 해당 ItemId 가 있는지 확인한다.
    **장바구니에서 확인된 경우에만** "장바구니 담기 완료" 로 기록한다. 없으면 `failed` 와 이유를 남긴다.
 8. **정리** — 만든 탭을 `tabs_close_mcp` 로 닫는다. 로그인 상태는 그대로 둔다.
 
-참고: `scripts/aladin_cart.js`(Playwright)는 같은 흐름의 스크립트 버전이다. 로컬 맥에서 `HEADED=1` 로 실행할 때만 쓰고,
-클라우드에서는 쓰지 않는다.
+참고: 스킬 폴더에 `scripts/aladin_cart.js`(Playwright)가 함께 있다면 같은 흐름의 스크립트 버전이다.
+로컬 맥에서 `HEADED=1` 로 실행할 때만 쓰고, 클라우드에서는 쓰지 않는다. 없어도 위 단계만으로 동작한다.
 
 ### 4. 슬랙 신청 글 + 스레드
-채널 관례(실제 신청 예시: 2026-11-16 Yohan 「좋은 전략 나쁜 전략」 스레드)를 그대로 따른다.
+채널에서 실제로 쓰는 신청 형식(한 줄 본문 + 스레드에 도서 정보)을 그대로 따른다.
 
 - **본문(채널)** — 한 줄. Ticket Manager 봇이 이 글로 OHWOS 티켓을 자동 발행한다.
-  ```
+  ~~~
   안녕하세요, 도서 구매 신청 드립니다.
-  ```
+  ~~~
 - **스레드 답글** — 책마다 아래 블록, 여러 권이면 빈 줄로 구분.
-  ```
+  ~~~
   책제목 : <알라딘 상품명>
   장바구니 담기 완료
   <알라딘 상품 URL>
-  ```
+  ~~~
   - 담기에 실패한 책은 신청 글에 넣지 않는다. 담긴 책이 0권이면 슬랙에 아무것도 쓰지 않고 사용자에게 보고만 한다.
   - URL 은 `https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=<id>` 형태로 깔끔하게(추적 파라미터 제거).
 
@@ -108,14 +113,14 @@ description: 오늘의집(버킷플레이스) 사내 도서 지원 신청을 끝
 그 다음 `slack_read_thread` 로 Ticket Manager 의 티켓 번호(OHWOS-xxxxx)를 읽어 온다(몇 초 걸릴 수 있음, 없으면 "발행 대기" 로 기록).
 
 ### 5. 최종 보고
-```
+~~~
 📚 도서 지원 신청 결과
 | 도서 | 사내 보유 확인 | 장바구니 | 슬랙 |
 |---|---|---|---|
-| 좋은 전략 나쁜 전략 (리처드 루멜트) | 직접 확인 요청 | ✅ 담기 완료 | ✅ OHWOS-14212 |
+| <도서명> (<저자>) | 직접 확인 요청 | ✅ 담기 완료 | ✅ OHWOS-xxxxx |
 스레드: <permalink>
 다음 단계: 담당자가 주간 단위로 모아 구매 → 입고되면 DM. 다 읽고 한줄 리뷰 작성, 반납 필수(27층 책장).
-```
+~~~
 실패가 있으면 어느 단계에서 왜 멈췄는지와, 사용자가 직접 할 일을 한 줄로 적는다.
 
 ## 하지 말 것
